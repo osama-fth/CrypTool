@@ -3,96 +3,103 @@ Modulo di simulazione del protocollo BB84 (Quantum Key Distribution).
 Dimostra lo scambio quantistico di chiavi tra Alice e Bob con rilevazione di intercettazioni (Eve)
 basato sul principio di indeterminazione di Heisenberg e sul teorema di no-cloning.
 """
-import random
-from typing import Dict, Any, List
+import secrets
+from typing import Any
 
-def simulate_bb84(num_bits: int = 32, eve_present: bool = False) -> Dict[str, Any]:
+QBER_THRESHOLD = 0.11  # Soglia teorica Shor-Preskill (~11%) per canale depolarizzante
+
+
+def simulate_bb84(num_bits: int = 32, eve_present: bool = False) -> dict[str, Any]:
     if not (8 <= num_bits <= 128):
-        raise ValueError("Il numero di bit deve essere compreso tra 8 e 128")
+        raise ValueError("Il numero di bit deve essere compreso tra 8 e 128.")
 
-    # 1. Alice sceglie bit casuali e basi casuali ('+' = standard/computational Z, 'x' = diagonale X)
-    alice_bits = [random.randint(0, 1) for _ in range(num_bits)]
-    alice_bases = [random.choice(['+', 'x']) for _ in range(num_bits)]
+    # 1. Alice sceglie bit e basi con CSPRNG ('+' = base Z, 'x' = base diagonale X)
+    alice_bits = [secrets.randbelow(2) for _ in range(num_bits)]
+    alice_bases = [secrets.choice(["+", "x"]) for _ in range(num_bits)]
 
-    bob_bases = [random.choice(['+', 'x']) for _ in range(num_bits)]
-    bob_measurements = []
-    eve_bases = []
-    eve_measurements = []
+    bob_bases = [secrets.choice(["+", "x"]) for _ in range(num_bits)]
+    bob_measurements: list[int] = []
+    eve_bases: list[str] = []
+    eve_measurements: list[int] = []
 
-    # 2. Trasmissione quantistica (fotoni polarizzati)
+    # 2. Trasmissione quantistica (singoli fotoni polarizzati)
     for i in range(num_bits):
         bit_sent = alice_bits[i]
         basis_sent = alice_bases[i]
 
-        # Se Eve intercetta (Man-in-the-Middle)
         if eve_present:
-            e_base = random.choice(['+', 'x'])
+            e_base = secrets.choice(["+", "x"])
             eve_bases.append(e_base)
-            if e_base == basis_sent:
-                e_bit = bit_sent
-            else:
-                # Base errata: collasso casuale
-                e_bit = random.randint(0, 1)
+            e_bit = bit_sent if e_base == basis_sent else secrets.randbelow(2)
             eve_measurements.append(e_bit)
-
-            # Eve ritrasmette il fotone a Bob usando la sua base di misura
-            state_bit = e_bit
-            state_base = e_base
+            state_bit, state_base = e_bit, e_base
         else:
-            state_bit = bit_sent
-            state_base = basis_sent
+            state_bit, state_base = bit_sent, basis_sent
 
-        # Bob misura il fotone nella sua base
         if bob_bases[i] == state_base:
             bob_measurements.append(state_bit)
         else:
-            # Base diversa: risultato 0 o 1 con probabilità 50%
-            bob_measurements.append(random.randint(0, 1))
+            bob_measurements.append(secrets.randbelow(2))
 
-    # 3. Canale pubblico classico: confronto delle basi (Sifting)
+    # 3. Sifting su canale classico autenticato: si tengono solo i bit con basi coincidenti
     matching_indices = [i for i in range(num_bits) if alice_bases[i] == bob_bases[i]]
-
     alice_sifted = [alice_bits[i] for i in matching_indices]
     bob_sifted = [bob_measurements[i] for i in matching_indices]
 
-    # 4. Calcolo del QBER (Quantum Bit Error Rate)
+    # 4. Calcolo del QBER (Quantum Bit Error Rate) — rilevazione basata SOLO sul QBER osservato
     errors = sum(1 for a, b in zip(alice_sifted, bob_sifted) if a != b)
     total_sifted = len(alice_sifted)
     error_rate = round((errors / total_sifted) if total_sifted > 0 else 0.0, 4)
 
-    # In BB84, se il QBER supera una certa soglia (tipicamente ~11%), si presume la presenza di Eve
-    eve_detected = error_rate > 0.11 or (eve_present and errors > 0)
+    eve_detected = error_rate > QBER_THRESHOLD
 
-    # Se non c'è Eve (o non è rilevata), i bit corretti formano la chiave
-    shared_key_bits = [str(b) for a, b in zip(alice_sifted, bob_sifted) if a == b]
-    shared_key_hex = hex(int("".join(shared_key_bits), 2))[2:] if shared_key_bits else ""
+    shared_key_bits = "".join(str(b) for a, b in zip(alice_sifted, bob_sifted) if a == b)
+    if shared_key_bits:
+        hex_digits = (len(shared_key_bits) + 3) // 4
+        shared_key_hex = f"{int(shared_key_bits, 2):0{hex_digits}x}"
+    else:
+        shared_key_hex = ""
+
+    if eve_detected:
+        qber_msg = "ALLARME QBER > 11%: Intercettazione rilevata, chiave scartata!"
+    elif eve_present:
+        qber_msg = (
+            "QBER <= 11%: Con sequenze molto brevi Eve può sfuggire statisticamente "
+            "(nella pratica si usano migliaia di fotoni)."
+        )
+    else:
+        qber_msg = "Nessuna anomalia rilevata: chiave negoziata valida."
 
     steps = [
         {
             "step": 1,
             "title": "Preparazione quantistica di Alice",
-            "description": f"Alice ha generato {num_bits} bit casuali e selezionato per ciascuno una base di polarizzazione (+ o x)."
+            "description": f"Alice genera {num_bits} bit casuali e sceglie una base di polarizzazione (+ o x) per ciascuno.",
         },
         {
             "step": 2,
-            "title": "Canale quantistico" + (" (Intercettazione di Eve attiva!)" if eve_present else " (Canale sicuro)"),
-            "description": "Eve ha misurato e ricodificato i fotoni alterandone lo stato quantistico." if eve_present else "I singoli fotoni viaggiano senza disturbi fino a Bob."
+            "title": "Canale quantistico" + (" (Intercettazione Eve attiva)" if eve_present else " (Canale pulito)"),
+            "description": (
+                "Eve intercetta, misura in una base casuale e ritrasmette i fotoni alterandone lo stato."
+                if eve_present
+                else "I fotoni viaggiano indisturbati fino al ricevitore di Bob."
+            ),
         },
         {
             "step": 3,
             "title": "Misura di Bob",
-            "description": f"Bob misura ogni fotone scegliendo basi casuali in modo indipendente."
+            "description": "Bob misura ogni fotone scegliendo basi casuali in modo indipendente.",
         },
         {
             "step": 4,
-            "title": "Setacciamento (Sifting) su canale pubblico",
-            "description": f"Alice e Bob confrontano pubblicamente solo le basi. {total_sifted} su {num_bits} basi coincidevano ({(total_sifted/num_bits*100):.1f}%)."
+            "title": "Sifting su canale classico",
+            "description": f"Alice e Bob confrontano le basi: {total_sifted} su {num_bits} coincidono ({(total_sifted / num_bits * 100):.1f}%).",
         },
         {
             "step": 5,
-            "title": "Stima del tasso d'errore (QBER)",
-            "description": f"Tasso di errore riscontrato: {(error_rate*100):.1f}%. Soglia di allarme teorica: 11%. {'ALLARME EVE RILEVATA: Comunicazione scartata!' if eve_detected else 'Nessuna spia rilevata: Chiave valida.'}"
-        }
+            "title": "Stima del QBER (Quantum Bit Error Rate)",
+            "description": f"QBER osservato: {(error_rate * 100):.1f}% (soglia di allarme: 11%). {qber_msg}",
+        },
     ]
 
     return {
@@ -109,8 +116,9 @@ def simulate_bb84(num_bits: int = 32, eve_present: bool = False) -> Dict[str, An
         "bob_sifted": "".join(map(str, bob_sifted)),
         "error_count": errors,
         "error_rate": error_rate,
+        "qber_threshold": QBER_THRESHOLD,
         "eve_detected": eve_detected,
+        "shared_key_bits": shared_key_bits if not eve_detected else "",
         "shared_key_hex": shared_key_hex if not eve_detected else "CHIAVE_COMPROMESSA_SCARTATA",
-        "steps": steps
+        "steps": steps,
     }
-

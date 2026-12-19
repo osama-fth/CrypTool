@@ -1,41 +1,32 @@
-def encrypt(text: str, shift: int) -> str:
-    """
-    Cifra un testo con il cifrario di Cesare.
-    Solleva ValueError se shift non è valido.
-    """
+"""
+Modulo per il cifrario di Cesare (traslazione alfabetica ASCII + cifre 0-9).
+"""
 
+
+def _transform(text: str, shift: int, decrypt_mode: bool = False) -> str:
     if not (1 <= shift <= 25):
-        raise ValueError("Shift deve essere compreso tra 1 e 25")
-    
-    result = ""
+        raise ValueError("Lo shift deve essere compreso tra 1 e 25.")
+
+    delta = -shift if decrypt_mode else shift
+    out: list[str] = []
     for ch in text:
-        if ch.islower():
-            result += chr((ord(ch) - ord('a') + shift) % 26 + ord('a'))
-        elif ch.isupper():
-            result += chr((ord(ch) - ord('A') + shift) % 26 + ord('A'))
-        elif ch.isdigit():
-            result += chr((ord(ch) - ord('0') + shift) % 10 + ord('0'))
+        code = ord(ch)
+        if 97 <= code <= 122:  # 'a'..'z' ASCII
+            out.append(chr((code - 97 + delta) % 26 + 97))
+        elif 65 <= code <= 90:  # 'A'..'Z' ASCII
+            out.append(chr((code - 65 + delta) % 26 + 65))
+        elif 48 <= code <= 57:  # '0'..'9' ASCII
+            out.append(chr((code - 48 + delta) % 10 + 48))
         else:
-            result += ch
-    return result
+            out.append(ch)
+    return "".join(out)
+
+
+def encrypt(text: str, shift: int) -> str:
+    """Cifra un testo con il cifrario di Cesare."""
+    return _transform(text, shift, decrypt_mode=False)
+
 
 def decrypt(text: str, shift: int) -> str:
-    """
-    Decifra un testo con il cifrario di Cesare.
-    Solleva ValueError se shift non è valido.
-    """
-
-    if not (1 <= shift <= 25):
-        raise ValueError("Shift deve essere compreso tra 1 e 25")
-    
-    result = ""
-    for ch in text:
-        if ch.islower():
-            result += chr((ord(ch) - ord('a') - shift) % 26 + ord('a'))
-        elif ch.isupper():
-            result += chr((ord(ch) - ord('A') - shift) % 26 + ord('A'))
-        elif ch.isdigit():
-            result += chr((ord(ch) - ord('0') - shift) % 10 + ord('0'))
-        else:
-            result += ch
-    return result
+    """Decifra un testo con il cifrario di Cesare."""
+    return _transform(text, shift, decrypt_mode=True)

@@ -1,58 +1,44 @@
-# CrypTool 🔐 v2.0
+# CrypTool v2.1
 
 [![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)](https://docs.docker.com)
 [![Nginx](https://img.shields.io/badge/Nginx-009639?logo=nginx&logoColor=white)](https://nginx.org)
 [![NIST PQC](https://img.shields.io/badge/NIST-FIPS%20203%20%2F%20204-blue)](https://csrc.nist.gov/pqc)
 
-**Laboratorio interattivo di crittografia classica, moderna, quantistica e post-quantistica**.
-Progettato per comprendere i principi matematici, sperimentare con attacchi computazionali reali e quantistici, e visualizzare il passaggio agli standard NIST del 2024.
+**Laboratorio interattivo di crittografia classica, moderna, quantistica e post-quantistica.**
+Progettato per sperimentare cifrari storici, standard moderni autenticati, attacchi quantistici (Shor e Grover) e standard NIST Post-Quantum (FIPS 203 / FIPS 204).
 
 ---
 
-## 🎯 Panoramica e Obiettivi Didattici
+## Architettura Multi-Container Hardened (1 processo = 1 container)
 
-CrypTool guida l'utente attraverso l'intera evoluzione della sicurezza informatica:
-1. **Crittografia Classica**: Cesare, Vigenère e le debolezze storiche (brute-force, analisi statistica).
-2. **Funzioni di Hash & Password Security**: Da MD5/SHA-1 (vulnerabili a collisioni e rainbow tables) a SHA-256 e Bcrypt con cost factor adattivo.
-3. **Crittografia Moderna Autenticata**: AES-256-GCM (riservatezza + integrità) e RSA-2048/4096 (crittografia asimmetrica).
-4. **Crittografia Quantistica (QKD)**: Protocollo BB84 e rilevazione di intercettazioni via principio di indeterminazione di Heisenberg.
-5. **Attacchi Quantistici (Shor & Grover)**: Simulazione della fattorizzazione RSA via algoritmo di Shor (tempo polinomiale) e dimezzamento della sicurezza con Grover.
-6. **Crittografia Post-Quantistica (NIST Standards 2024)**:
-   - **ML-KEM (CRYSTALS-Kyber, FIPS 203)**: Key Encapsulation basato su reticoli algebrici (Module-LWE).
-   - **ML-DSA (CRYSTALS-Dilithium, FIPS 204)**: Firma digitale quantisticamente resistente.
+Lo stack separa nettamente edge/reverse-proxy e API applicativa tramite Docker Compose (nessun `supervisord`):
 
----
-
-## 🐳 Architettura Single-Container
-
-Il progetto adotta un'architettura integrata **single-container** per la massima portabilità (`git clone` e `docker compose up`):
-- **Nginx**: Serve il frontend statico sulla porta 80 e funge da reverse proxy verso `/api/*`.
-- **FastAPI / Uvicorn**: Backend asincrono Python 3.12 in esecuzione interna su `127.0.0.1:8080`.
-- **Supervisor**: Gestore di processi per coordinare Nginx e Uvicorn in un unico container leggero.
+- **`frontend` (`nginxinc/nginx-unprivileged:1.27-alpine`)**:
+  - Utente non-root (UID `101`), porta `8080` esposta solo su `127.0.0.1:8080`.
+  - Serve gli asset statici con CSP stretta (senza `'unsafe-inline'`) e inoltra `/api/*`, `/docs`, `/openapi.json` verso `http://backend:8000` sulla rete bridge interna.
+- **`backend` (`python:3.12-slim-bookworm`, build multi-stage)**:
+  - Utente non-root `appuser` (UID `10001`), nessuna porta esposta sull'host (`expose: 8000` solo su rete interna).
+  - Esegue esclusivamente Uvicorn (2 worker) con threadpool per i carichi CPU-bound e limiti anti-DoS.
+- **Hardening runtime su entrambi i container**: `read_only: true`, `tmpfs` (`noexec,nosuid,nodev`), `cap_drop: ALL`, `no-new-privileges:true`, healthcheck nativi e `depends_on: service_healthy`.
 
 ---
 
-## 🚀 Avvio Rapido
+## Avvio Rapido
 
 ### Prerequisiti
 - **Docker** e **Docker Compose**
-- Porta locale `8080` libera
+- Porta locale `127.0.0.1:8080` libera
 
 ### Esecuzione
 
 ```bash
-# 1. Clona il repository
-git clone <repository-url>
-cd CrypTool
-
-# 2. Avvia il container unico
-docker compose up --build
+docker compose up -d --build
 ```
 
-**Accesso Immediato:**
-- 🌐 **Interfaccia Web del Laboratorio**: [http://localhost:8080](http://localhost:8080)
-- 📘 **Documentazione API Interattiva (Swagger)**: [http://localhost:8080/docs](http://localhost:8080/docs)
+- **Interfaccia Web**: [http://localhost:8080](http://localhost:8080)
+- **Swagger OpenAPI**: [http://localhost:8080/docs](http://localhost:8080/docs)
+- **Healthcheck**: [http://localhost:8080/api/health](http://localhost:8080/api/health)
 
 ### Arresto
 
@@ -60,36 +46,27 @@ docker compose up --build
 docker compose down
 ```
 
----
+### Esecuzione Test (`pytest`)
 
-## 🧪 I 10 Tool del Laboratorio
-
-| # | Sezione | Strumento / Algoritmo | Funzionalità Principali | Simulazione Attacco / Difesa |
-|---|---------|-----------------------|-------------------------|------------------------------|
-| 1 | **Storico** | Cifrario di Cesare | Cifratura/Decifratura con shift | Brute Force (25 combinazioni) |
-| 2 | **Storico** | Cifrario di Vigenère | Cifratura polialfabetica con chiave | Dictionary Attack |
-| 3 | **Storico/Hash** | MD5 & SHA-1 vs SHA-256 | Calcolo impronte crittografiche | Dictionary Preimage Attack |
-| 4 | **Moderno** | Bcrypt | Password hashing con salt automatico | Benchmark Cost Factor (misura tempi) |
-| 5 | **Moderno** | AES-256-GCM | Cifratura/Decifratura file autenticata | Protezione da tampering/bit-flipping |
-| 6 | **Moderno** | RSA (1024-4096 bit) | Coppie chiavi PEM, crittografia OAEP | Violabile da computer quantistici |
-| 7 | **Quantistico** | BB84 QKD | Trasmissione fotoni polarizzati (Alice/Bob) | Intercettazione Man-in-the-Middle (Eve) con QBER |
-| 8 | **Quantistico** | Algoritmo di Shor | Quantum Order-Finding per fattorizzazione | Fattorizzazione RSA in tempo polinomiale & Grover Matrix |
-| 9 | **Post-Quantum** | ML-KEM (Kyber) | FIPS 203 Key Encapsulation (512/768/1024) | Scambio chiavi resistente a Shor |
-| 10 | **Post-Quantum** | ML-DSA (Dilithium) | FIPS 204 Firme Digitali (44/65/87) | Firme e verifiche anti-manomissione |
+```bash
+docker run --rm --entrypoint "" cryptool-backend sh -c \
+  "pip install --no-cache-dir --target /tmp/testdeps -r /app/requirements-dev.txt && \
+   PYTHONPATH=/tmp/testdeps:/app python -m pytest -v /app/tests/test_crypto_and_api.py"
+```
 
 ---
 
-## 🔗 API Reference
+## I 10 Tool del Laboratorio
 
-L'API REST FastAPI offre oltre 18 endpoint documentati:
-- `/api/caesar` & `/api/caesar/bruteforce`
-- `/api/vigenere` & `/api/vigenere/dictionaryattack`
-- `/api/hash` & `/api/hash/dictionaryattack`
-- `/api/hash/bcrypt` & `/api/hash/bcrypt-verify`
-- `/api/aes/encrypt-file` & `/api/aes/decrypt-file`
-- `/api/rsa/generate`, `/api/rsa/encrypt`, `/api/rsa/decrypt`
-- `/api/quantum/bb84`, `/api/quantum/shor`, `/api/quantum/grover`
-- `/api/pqc/ml-kem/keygen`, `/api/pqc/ml-kem/encapsulate`, `/api/pqc/ml-kem/decapsulate`
-- `/api/pqc/ml-dsa/keygen`, `/api/pqc/ml-dsa/sign`, `/api/pqc/ml-dsa/verify`
-
-Documentazione completa visualizzabile su [http://localhost:8080/docs](http://localhost:8080/docs).
+| # | Area | Strumento | Funzionalità Principali | Verifica / Attacco |
+|---|------|-----------|-------------------------|--------------------|
+| 1 | **Storica** | Cifrario di Cesare | Cifratura/Decifratura ASCII con preservazione accenti | Brute Force (25 shift) |
+| 2 | **Storica** | Cifrario di Vigenère | Sostituzione polialfabetica | Dictionary Attack |
+| 3 | **Storica / Hash** | MD5, SHA-1, SHA-256 | Calcolo digest | Dictionary Preimage Lookup |
+| 4 | **Moderna** | Bcrypt | Password hashing adattivo (cost 4–15, limite 72 byte) | Benchmark Cost Factor & Verify |
+| 5 | **Moderna** | AES-256-GCM | Cifratura file AEAD + PBKDF2-HMAC-SHA256 (600.000 iterazioni) | Rilevazione tampering / tag GCM |
+| 6 | **Moderna** | RSA (1024–4096 bit) | Generazione chiavi effimere PEM, OAEP-SHA256 | Vulnerabilità teorica a Shor |
+| 7 | **Quantistica** | BB84 QKD | Trasmissione fotoni con CSPRNG (`secrets`) | Intercettazione Eve rilevata solo via QBER (&gt; 11%) |
+| 8 | **Quantistica** | Shor &amp; Grover | Order-finding probabilistico reale + circuito Qiskit QPE | Fattorizzazione RSA didattica &amp; matrice Grover live |
+| 9 | **Post-Quantum** | ML-KEM (FIPS 203) | Key Encapsulation (512 / 768 / 1024) | Test Implicit Rejection con bit-flip |
+| 10 | **Post-Quantum** | ML-DSA (FIPS 204) | Firme digitali (44 / 65 / 87) | Verifica crittografica anti-manomissione |

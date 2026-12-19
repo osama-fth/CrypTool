@@ -1,7 +1,6 @@
-fastapi>=0.110.0
-uvicorn[standard]>=0.28.0
-python-multipart>=0.0.9
-cryptography>=42.0.0
-bcrypt>=4.1.0
-qiskit>=1.0.0
-qiskit-aer>=0.14.0
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+python-multipart==0.0.20
+cryptography==44.0.2
+bcrypt==4.3.0
+qiskit==1.4.2

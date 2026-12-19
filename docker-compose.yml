@@ -1,7 +1,42 @@
 services:
-  cryptool:
-    build: .
-    container_name: cryptool
-    ports:
-      - "8080:80"
+  backend:
+    build:
+      context: ./backend
+    container_name: cryptool-backend
+    expose:
+      - "8000"
+    networks:
+      - cryptool-internal
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: cryptool-frontend
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - cryptool-internal
+    read_only: true
+    tmpfs:
+      - /tmp:noexec,nosuid,nodev,size=32m
+      - /var/cache/nginx:noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  cryptool-internal:
+    driver: bridge
